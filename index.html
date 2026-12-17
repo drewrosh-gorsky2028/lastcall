@@ -318,6 +318,20 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 .gcard.lock span{color:var(--mut);font-size:10px}
 .bigg{position:absolute;left:50%;transform:translateX(-50%)}
 .bigg svg{width:100%;height:100%;overflow:visible}
+.bigg.tgt::after{content:'';position:absolute;left:-6%;right:-6%;bottom:-4px;height:14px;border-radius:50%;background:radial-gradient(rgba(255,201,119,.6),transparent 70%);pointer-events:none}
+.bigg.empty{transform:translateX(-50%);border:2px dashed rgba(243,230,208,.3);border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:11px;letter-spacing:.12em;color:var(--mut);text-align:center}
+.bigg.empty.tgt{border-color:var(--amber);color:var(--amber)}
+.dial.mid{right:auto;left:50%;top:6px;transform:translateX(-50%)}
+.gno{position:absolute;left:50%;top:-4px;transform:translateX(-50%);font-size:11px;letter-spacing:.12em;color:var(--mut)}
+.bigg.tgt .gno{color:var(--amber)}
+.ostrip.two{padding:5px;gap:5px}
+.half{flex:1;display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:4px;text-align:left;color:var(--ink);font-family:var(--mono);border:2px solid transparent}
+.half.on{border-color:#E0952F;background:rgba(242,162,76,.18)}
+.half img.d{height:34px}
+.half h5{font-size:10px;margin:0;text-transform:uppercase}
+.half .r{font-size:7.5px;line-height:1.25}
+.ctrls{flex-wrap:wrap}
+.ctrls button.add{border-color:var(--amber);color:var(--amber)}
 .dial{position:absolute;right:14px;top:16px;width:104px;display:grid;justify-items:center;gap:2px;text-align:center}
 .dial small{font-size:9.5px;letter-spacing:.12em;color:var(--amber)}
 .pours{position:absolute;right:14px;top:150px;width:128px;font-size:11px;display:grid;gap:5px}
@@ -325,7 +339,7 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 .pours div.ok b{color:#7FD6A7}
 .pours b{font-weight:400;color:var(--amber)}
 .ctrls{position:absolute;left:0;right:0;display:flex;gap:6px;justify-content:center;padding:0 10px}
-.ctrls button{height:36px;padding:0 13px;border-radius:18px;border:1px solid var(--line);background:var(--panel);font-size:12px;letter-spacing:.08em}
+.ctrls button{height:36px;padding:0 11px;border-radius:18px;border:1px solid var(--line);background:var(--panel);font-size:12px;letter-spacing:.08em}
 .ctrls button.on{border-color:var(--teal);color:var(--teal2);background:rgba(63,166,168,.15)}
 .rail{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:4px;padding:10px 6px 6px;background:linear-gradient(#3A2416,#24160D);border-top:3px solid #6B4426}
 .rtabs{position:absolute;left:0;right:0;bottom:122px;display:flex;gap:6px;justify-content:center;padding:0 8px 8px}

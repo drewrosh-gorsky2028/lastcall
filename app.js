@@ -353,7 +353,7 @@ function makeShift(mode,seed,opp){
    if(r.id==='june'){used.add('Kit');sched.splice(i+1,0,{at:s.at+3,name:'June\'s friend',drink:drinks[Math.floor(rng()*drinks.length)],sp:(r.sp+1)%3,hue:Math.floor(rng()*360),reg:null})}}})}
  sched.sort((a,b)=>a.at-b.at);
  return {mode,seed,opp,night,drinks,glasses:glassesFor(night),ings:ingsFor(drinks),sched,next:0,t:0,custs:[],tickets:[],active:null,station:null,
-  score:0,tips:0,served:0,walk:0,avgs:[],perfect:{},great:{},paused:false,over:false,sheet:false,uid:1,ticketNo:10,lastCall:false,total:sched.length,newRegs:[],lineDirty:true};
+  score:0,tips:0,served:0,walk:0,avgs:[],perfect:{},great:{},paused:false,over:false,sheet:false,uid:1,ticketNo:10,lastCall:false,total:sched.length,newRegs:[],lineDirty:true,pair:null,afterServe:null,pouring:null};
 }
 const cust=id=>G.custs.find(c=>c.id===id);
 const act=()=>G&&G.tickets.find(t=>t.id===G.active);
@@ -419,7 +419,7 @@ function takeOrder(id){
 function leave(c,say,mood){c.state='leave';c.leaveT=G.t;c.say=say;c.mood=mood;updBubble(c);const e=$('cu'+c.id);if(e){setTimeout(()=>{if(e)e.classList.add('leave')},900)}place(c,DOOR[0],DOOR[1]-40);G.lineDirty=true}
 function walkout(c,pen){
  G.walk++;G.score=Math.max(0,G.score-pen);
- if(c.ticket){G.tickets=G.tickets.filter(t=>t.id!==c.ticket);if(G.active===c.ticket){G.active=null;if(G.station){closeStation()}}}
+ if(c.ticket){const pr=G.pair&&G.pair.includes(c.ticket);G.tickets=G.tickets.filter(t=>t.id!==c.ticket);if(pr){const o=G.pair.find(x=>x!==c.ticket);G.pair=null;if(G.active===c.ticket&&G.station&&G.tickets.some(t=>t.id===o)){G.active=o;renderStation()}}if(G.active===c.ticket){G.active=null;if(G.station){closeStation()}}}
  leave(c,'I\'m out','mad');snd(180,.35,'sawtooth',.06);buzz(60);toast(`${c.name} walked out (−${pen})`);renderSlips();
 }
 
@@ -475,8 +475,8 @@ function waitScore(d,c){const o=(G.t-c.orderAt)-allowed(d,c);return Math.round(o
 const starsOf=a=>a>=90?3:a>=70?2:a>=45?1:0;
 
 /* ---------- serve ---------- */
-function serve(){
- const tk=act();if(!tk)return;if(!tk.glass||!tk.seq.length){toast('Pour the drink before serving it');return}
+function serve(id){
+ if(id)G.active=id;const tk=act();if(!tk)return;if(!tk.glass||!tk.seq.length){toast('Pour the drink before serving it');return}
  const d=DR[tk.drink],c=cust(tk.cust);
  const s={POUR:pourScore(tk,d),MIX:mixScore(tk,d),GARNISH:garnScore(tk,d),WAIT:waitScore(d,c)};
  const avg=(s.POUR+s.MIX+s.GARNISH+s.WAIT)/4;let pts=Math.round(avg*10);
@@ -487,6 +487,7 @@ function serve(){
  if(avg>=80)G.great[tk.drink]=(G.great[tk.drink]||0)+1;if(avg>=90)G.perfect[tk.drink]=1;
  if(c.reg&&avg>=90&&G.mode==='career'){const m=save.regs[c.reg];if(m&&m.h<5){m.h++;persist()}}
  const say=avg>=90?'Perfect!':avg>=75?'Cheers!':avg>=50?'It\'s fine':'Ugh.';
+ const partner=G.pair?G.pair.find(x=>x!==tk.id):null;G.pair=null;G.afterServe=partner&&G.tickets.some(t=>t.id===partner)?partner:null;
  G.tickets=G.tickets.filter(x=>x.id!==tk.id);G.active=null;closeStation();
  leave(c,say,avg>=50?'ok':'mad');
  avg>=75?chime():snd(300,.25,'sawtooth',.05);coin();buzz(20);
@@ -500,7 +501,7 @@ function serve(){
  <button class="btn o s" id="b-nextord">Next order</button></div></div>`;
  renderSlips();
 }
-function nextOrder(){$('gmodal').innerHTML='';G.sheet=false;const t=G.tickets[0];if(t)openTicket(t.id)}
+function nextOrder(){$('gmodal').innerHTML='';G.sheet=false;const id=G.afterServe&&G.tickets.some(t=>t.id===G.afterServe)?G.afterServe:(G.tickets[0]&&G.tickets[0].id);G.afterServe=null;if(id)openTicket(id)}
 
 /* ---------- pause ---------- */
 function pauseGame(){if(!G||G.over)return;endHolds();G.paused=true;music(false);
@@ -577,118 +578,150 @@ function showNewRegular(list,i,night){const r=list[i];if(!r)return;
  <div style="display:grid;gap:10px;width:100%;max-width:342px;position:relative"><button class="btn p" id="b-cheers" data-i="${i}">Cheers!</button><button class="btn o" data-go="regs">See regulars</button></div></div>`);
  chime();$('b-cheers').onclick=()=>{closeModal();showNewRegular(list,i+1,night)}}
 /* ---------- stations ---------- */
-function openTicket(id,st){const tk=G.tickets.find(t=>t.id===id);if(!tk)return;G.active=id;const d=DR[tk.drink];
+// G.pair: [ticketId, ticketId] when two drinks are made side by side. G.active is the glass you're working on.
+const pairTks=()=>G.pair?G.pair.map(id=>G.tickets.find(t=>t.id===id)).filter(Boolean):[];
+function cleanPair(){if(G.pair&&pairTks().length<2)G.pair=null}
+function openTicket(id,st){const tk=G.tickets.find(t=>t.id===id);if(!tk)return;
+ if(G.pair&&!G.pair.includes(id))G.pair=null;
+ if(G.active!==id){G.mixMode=null;G.mixP=0;G.turns=0}
+ G.active=id;const d=DR[tk.drink];
  G.station=st||(!tk.glass||!tk.seq.length?'pour':(!tk.mixed&&d.m!=='build'?'mix':'garnish'));
  $('st').classList.remove('hidden');renderStation();renderSlips()}
 function closeStation(){if(!G)return;endHolds();G.station=null;$('st').classList.add('hidden');renderSlips();G.lineDirty=true}
+function setTarget(id){if(G.active===id)return;endHolds();G.active=id;G.mixMode=null;G.mixP=0;G.turns=0;snd(1300,.04,'triangle',.03);renderStation();renderSlips()}
+function okIcons(tk){const d=DR[tk.drink];const ok=[tk.glass===d.g,!!tk.mixed||d.m==='build'];
+ return [[d.m],[GL[d.g].ic],...d.gar.map(x=>[GARN[x][1]])].map(([a],k)=>`<img src="${icon(a)}" alt="" class="${(k===0&&ok[1])||(k===1&&ok[0])||(k>1&&tk.garn.includes(d.gar[k-2]))?'on':''}">`).join('')}
 function ostrip(tk){const d=DR[tk.drink],c=cust(tk.cust);
- const ok=[tk.glass===d.g,!!tk.mixed||d.m==='build',d.gar.every(x=>tk.garn.includes(x))];
- return `<img class="d" src="${drinkArt(tk.drink)}" alt=""><div><div style="font-size:8px;opacity:.6">ORDER #${tk.no}${c&&c.reg?' · '+esc(c.name.toUpperCase()):''}</div><h5>${esc(d.n)}</h5><div class="r">${d.i.map(([i,a])=>`${oz(a)} ${ING[i].n.toLowerCase()}`).join(' · ')}${d.bit?` · ${d.bit} dash bitters`:''}</div></div>
- <div class="ic">${[[d.m],[GL[d.g].ic],...d.gar.map(x=>[GARN[x][1]])].map(([a],k)=>`<img src="${icon(a)}" alt="" class="${(k===0&&ok[1])||(k===1&&ok[0])||(k>1&&tk.garn.includes(d.gar[k-2]))?'on':''}">`).join('')}</div>`}
-function renderStation(){const tk=act();if(!tk){closeStation();return}
- $('ostrip').innerHTML=ostrip(tk);
+ if(G.pair){return pairTks().map(t=>{const dd=DR[t.drink],on=t.id===G.active;return `<button class="half ${on?'on':''}" data-tgt="${t.id}"><img class="d" src="${drinkArt(t.drink)}" alt=""><div><div style="font-size:7.5px;opacity:.6">#${t.no}${on?' · WORKING':''}</div><h5>${esc(dd.n)}</h5><div class="r">${dd.i.map(([i,a])=>`${oz(a)} ${ING[i].n.toLowerCase()}`).join(' · ')}${dd.bit?` · ${dd.bit} dash`:''}</div></div></button>`}).join('')}
+ return `<img class="d" src="${drinkArt(tk.drink)}" alt=""><div><div style="font-size:8px;opacity:.6">ORDER #${tk.no}${c&&c.reg?' · '+esc(c.name.toUpperCase()):''}</div><h5>${esc(d.n)}</h5><div class="r">${d.i.map(([i,a])=>`${oz(a)} ${ING[i].n.toLowerCase()}`).join(' · ')}${d.bit?` · ${d.bit} dash bitters`:''}</div></div><div class="ic">${okIcons(tk)}</div>`}
+function renderStation(){cleanPair();const tk=act();if(!tk){closeStation();return}
+ $('ostrip').innerHTML=ostrip(tk);$('ostrip').classList.toggle('two',!!G.pair);
  $('stabs').innerHTML=[['bar','BAR'],['pour','POUR'],['mix','MIX'],['garnish','GARNISH']].map(([k,l])=>`<button data-st="${k}" class="${G.station===k?'on':''}">${l}${k==='bar'?'<span class="bd" id="tab-bd" style="display:none"></span>':''}</button>`).join('');
  const b=$('sbody');b.innerHTML=G.station==='pour'?pourView(tk):G.station==='mix'?mixView(tk):garnView(tk);
  if(G.station==='pour'&&tk.glass)updPour(tk);
  frameUI();}
 
+/* ----- glasses on the bar top ----- */
+function glassBox(tk,sc=1){const g=GL[tk.glass];const h=Math.round((170+g.h*1.55)*sc);return {h,w:Math.round(h*136/184)}}
+function glassesHTML(tk,o){// o: {bottom|top, guide}
+ const list=G.pair?pairTks():[tk];const sc=G.pair?.72:1;
+ return list.map((t,k)=>{const x=G.pair?(k?68:28):(o.x||36);const pos=o.top!=null?`top:${o.top}px`:`bottom:${o.bottom}px`;
+  if(!t.glass){return `<button class="bigg empty ${t.id===G.active?'tgt':''}" data-tgt="${t.id}" style="left:${x}%;${pos};width:110px;height:170px"><span>#${t.no}<br>PICK A GLASS</span></button>`}
+  const {h,w}=glassBox(t,sc);
+  return `<div class="bigg ${G.pair&&t.id===G.active?'tgt':''}" id="g${t.id}" data-tgt="${t.id}" data-gl="${t.id}" style="left:${x}%;${pos};width:${w}px;height:${h}px;touch-action:none">${glassSVG(t,{guide:o.guide,shadow:1,k:'s'})}${G.pair?`<span class="gno">#${t.no}</span>`:''}</div>`}).join('')}
+function canPair(){return !G.pair&&G.tickets.some(t=>t.id!==G.active)}
+
 /* ----- pour ----- */
-function glassBox(tk,o={}){const g=GL[tk.glass];const h=Math.round(170+g.h*1.55);return {h,w:Math.round(h*136/184)}}
 function pourView(tk){
  if(!tk.glass){const max=Math.max(...GLORDER.map(g=>GL[g].h));
-  return `<h2 class="neon sttl">Pick a glass</h2><div class="ggrid">${GLORDER.map(g=>{const lock=!G.glasses.includes(g);return `<button class="gcard panel ${lock?'lock':''}" ${lock?'':`data-glass="${g}"`}><img src="${art('glass-'+GL[g].art)}" style="height:${Math.round(GL[g].h/max*92)}px" alt=""><span>${lock?lockSVG+' NIGHT '+GL[g].night:GL[g].n.toUpperCase()}</span></button>`}).join('')}</div>
+  return `<h2 class="neon sttl">Pick a glass${G.pair?` · #${tk.no}`:''}</h2><div class="ggrid">${GLORDER.map(g=>{const lock=!G.glasses.includes(g);return `<button class="gcard panel ${lock?'lock':''}" ${lock?'':`data-glass="${g}"`}><img src="${art('glass-'+GL[g].art)}" style="height:${Math.round(GL[g].h/max*92)}px" alt=""><span>${lock?lockSVG+' NIGHT '+GL[g].night:GL[g].n.toUpperCase()}</span></button>`}).join('')}</div>
   <p class="mut" style="text-align:center;font-size:13px;margin:14px 24px">Check the ticket: this one goes in a <b style="font-weight:400;color:var(--amber)">${GL[DR[tk.drink].g].n.toLowerCase()}</b> glass.</p>`}
- const {h,w}=glassBox(tk);
- return `<div class="bigg" id="bigg" style="left:36%;bottom:222px;width:${w}px;height:${h}px">${glassSVG(tk,{guide:up('book'),shadow:1})}</div>
- <div id="pourb" class="pourb" style="opacity:0"></div><div id="stream" class="stream" style="opacity:0"></div>
- <div class="dial" id="dial"></div><div class="pours" id="pours"></div>
- <div class="ctrls" style="bottom:176px"><button data-act="ice" class="${tk.ice?'on':''}">${tk.ice?'ICE IN':'ADD ICE'}</button><button data-act="dump">DUMP</button><button data-act="reglass">CHANGE GLASS</button></div>
+ return `${glassesHTML(tk,{bottom:222,guide:up('book')})}
+ <div class="dial ${G.pair?'mid':''}" id="dial"></div>${G.pair?'':'<div class="pours" id="pours"></div>'}
+ <div class="ctrls" style="bottom:176px"><button data-act="ice" class="${tk.ice?'on':''}">${tk.ice?'ICE IN':'ADD ICE'}</button><button data-act="dump">DUMP</button><button data-act="reglass">GLASS</button>${G.pair?'<button data-act="split">✕ SPLIT</button>':canPair()?'<button data-act="pair" class="add">+ 2ND DRINK</button>':''}</div>
  ${railHTML(tk)}`}
 function railHTML(tk){const d=DR[tk.drink];const groups=RAILGROUPS.map(([k,l,a])=>[k,l,a.filter(i=>G.ings.includes(i))]).filter(g=>g[2].length);
  if(!groups.some(g=>g[0]===G.railTab))G.railTab=groups[0][0];
- const need=k=>{const g=groups.find(x=>x[0]===k);return g[2].some(i=>{const t=d.i.find(x=>x[0]===i);return t&&(tk.pours[i]||0)<t[1]-.12})};
+ const tks=G.pair?pairTks():[tk];
+ const need=k=>{const g=groups.find(x=>x[0]===k);return g[2].some(i=>tks.some(t=>{const r=DR[t.drink].i.find(x=>x[0]===i);return r&&(t.pours[i]||0)<r[1]-.12}))};
  const cur=groups.find(g=>g[0]===G.railTab);
  return `<div class="rtabs">${groups.map(([k,l])=>`<button data-rt="${k}" class="${k===G.railTab?'on':''}">${l}${need(k)?'<i></i>':''}</button>`).join('')}</div>
  <div class="rail" id="rail">${cur[2].map(i=>`<div class="bt" data-pour="${i}">${bottleHTML(i)}<span>${ING[i].n}</span></div>`).join('')}</div>`}
 function updPour(tk){
- const bg=$('bigg');if(bg)bg.innerHTML=glassSVG(tk,{guide:up('book'),shadow:1});
- const d=DR[tk.drink];const cur=G.pouring?G.pouring.i:(tk.seq.length?tk.seq.at(-1)[0]:null);
+ const g=$('g'+tk.id);if(g){const no=g.querySelector('.gno');g.innerHTML=glassSVG(tk,{guide:up('book'),shadow:1,k:'s'})+(no?no.outerHTML:'')}
+ const d=DR[tk.drink];const pl=G.pouring?[...G.pouring.values()].at(-1):null;const cur=pl?pl.i:(tk.seq.length?tk.seq.at(-1)[0]:null);
  const dl=$('dial');if(dl){if(!cur){dl.innerHTML=`<small>POUR COUNT</small><div class="mut" style="font-size:11px;margin-top:6px">Hold a bottle<br>on the rail</div>`}else{
   const tgt=(d.i.find(x=>x[0]===cur)||[0,0])[1],n=Math.max(4,Math.round(tgt*4)),got=(tk.pours[cur]||0)*4;let seg='';
   for(let k=0;k<n;k++){const a0=-90+k*360/n+3,a1=-90+(k+1)*360/n-3,r=40,p=(a)=>[50+r*Math.cos(a*Math.PI/180),50+r*Math.sin(a*Math.PI/180)],[x0,y0]=p(a0),[x1,y1]=p(a1);
    seg+=`<path d="M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" stroke="${k<Math.floor(got+1e-6)?(got>n+.5?'#F08078':'#FFC977'):'rgba(243,230,208,.18)'}" stroke-width="9" fill="none" ${k<got?'style="filter:drop-shadow(0 0 3px #F4A24C)"':''}/>`}
-  dl.innerHTML=`<small>POUR COUNT</small><svg viewBox="0 0 100 100" width="96" height="96">${seg}<text x="50" y="55" text-anchor="middle" font-size="26" fill="#FFF6E2" font-family="Chocolate Classical Sans">${Math.floor(got+1e-6)}</text><text x="50" y="70" text-anchor="middle" font-size="9" fill="#FFC977" font-family="Chocolate Classical Sans">${tgt?'of '+n:'NOT IN IT'}</text></svg><div style="font-size:11px">${oz(Math.round((tk.pours[cur]||0)*4)/4)||'0'} oz ${ING[cur].n.toLowerCase()}</div>`}}
- const pl=$('pours');if(pl){const keys=[...new Set([...d.i.map(x=>x[0]),...Object.keys(tk.pours)])];
-  pl.innerHTML=keys.map(i=>{const t=(d.i.find(x=>x[0]===i)||[0,0])[1],g=Math.round((tk.pours[i]||0)*4)/4;return `<div class="${t&&Math.abs((tk.pours[i]||0)-t)<.13?'ok':''}"><span>${ING[i].n.toUpperCase()}</span><b>${oz(g)||'0'}/${t?oz(t):'—'}</b></div>`}).join('')}
+  dl.innerHTML=`<small>POUR COUNT${G.pair?' · #'+tk.no:''}</small><svg viewBox="0 0 100 100" width="96" height="96">${seg}<text x="50" y="55" text-anchor="middle" font-size="26" fill="#FFF6E2" font-family="Chocolate Classical Sans">${Math.floor(got+1e-6)}</text><text x="50" y="70" text-anchor="middle" font-size="9" fill="#FFC977" font-family="Chocolate Classical Sans">${tgt?'of '+n:'NOT IN IT'}</text></svg><div style="font-size:11px">${oz(Math.round((tk.pours[cur]||0)*4)/4)||'0'} oz ${ING[cur].n.toLowerCase()}</div>`}}
+ const pp=$('pours');if(pp){const keys=[...new Set([...d.i.map(x=>x[0]),...Object.keys(tk.pours)])];
+  pp.innerHTML=keys.map(i=>{const t=(d.i.find(x=>x[0]===i)||[0,0])[1],gv=Math.round((tk.pours[i]||0)*4)/4;return `<div class="${t&&Math.abs((tk.pours[i]||0)-t)<.13?'ok':''}"><span>${ING[i].n.toUpperCase()}</span><b>${oz(gv)||'0'}/${t?oz(t):'—'}</b></div>`}).join('')}
 }
-function startPour(i,el){const tk=act();if(!tk||!tk.glass)return;G.pouring={i,el};el.classList.add('down');buzz(8);
- const bg=$('bigg'),sb=$('sbody'),pb=$('pourb');if(bg&&pb){const r=bg.getBoundingClientRect(),s=sb.getBoundingClientRect();
-  pb.innerHTML=bottleHTML(i);const bw=40,bh=124;pb.style.width=bw+'px';pb.style.height=bh+'px';
-  pb.style.left=(r.left-s.left+r.width*.62)+'px';pb.style.top=(r.top-s.top-bh*.95)+'px';pb.style.transform='rotate(-118deg)';pb.style.opacity=1;
-  const st=$('stream');st.style.background=ING[i].c;st.style.left=(r.left-s.left+r.width*.5)+'px';st.style.top=(r.top-s.top-12)+'px';st.style.height=(r.height*.55)+'px';st.style.opacity=.9}}
-function pourTick(dt){const tk=act();if(!tk||!G.pouring){G.pouring=null;return}
- const i=G.pouring.i,a=(ING[i].k==='m'?1:.5)*dt;tk.pours[i]=(tk.pours[i]||0)+a;const l=tk.seq.at(-1);if(l&&l[0]===i)l[1]+=a;else tk.seq.push([i,a]);
- const d=DR[tk.drink],t=(d.i.find(x=>x[0]===i)||[0,0])[1];const before=Math.floor((tk.pours[i]-a)*4),after=Math.floor(tk.pours[i]*4);if(after>before){snd(t&&after===Math.round(t*4)?1320:880,.04,'triangle',.03);if(t&&after===Math.round(t*4))buzz(15)}
+// pointerId -> {i, el, pb, st}. Two fingers can pour two bottles at once into the glass you're working on.
+function startPour(i,el,pid){const tk=act();if(!tk)return;if(!tk.glass){toast('Pick a glass first');return}
+ if(!G.pouring)G.pouring=new Map();if(G.pouring.size>=2||G.pouring.has(pid))return;
+ const side=G.pouring.size?'l':'r';el.classList.add('down');buzz(8);
+ const sb=$('sbody'),bg=$('g'+tk.id);let pb=null,st=null;
+ if(bg){const r=bg.getBoundingClientRect(),s=sb.getBoundingClientRect();
+  pb=document.createElement('div');pb.className='pourb';pb.innerHTML=bottleHTML(i);const bw=40,bh=124;pb.style.width=bw+'px';pb.style.height=bh+'px';
+  const gd=GL[tk.glass],rimY=r.top-s.top+(gd.rim[2]+24)/184*r.height,botY=r.top-s.top+(gd.bot+24)/184*r.height;
+  pb.style.left=(r.left-s.left+(side==='r'?r.width*.6:r.width*.4-bw))+'px';pb.style.top=(rimY-bh*.78)+'px';pb.style.transform=`rotate(${side==='r'?-118:118}deg)`;sb.appendChild(pb);
+  st=document.createElement('div');st.className='stream';st.style.background=ING[i].c;st.style.left=(r.left-s.left+r.width*(side==='r'?.54:.44))+'px';st.style.top=(rimY-26)+'px';st.style.height=Math.max(20,botY-rimY+10)+'px';st.style.opacity=.9;sb.appendChild(st)}
+ G.pouring.set(pid,{i,el,pb,st})}
+function pourTick(dt){const tk=act();if(!tk||!G.pouring||!G.pouring.size){stopPour();return}
+ const d=DR[tk.drink];
+ for(const {i} of G.pouring.values()){const a=(ING[i].k==='m'?1:.5)*dt;tk.pours[i]=(tk.pours[i]||0)+a;const l=tk.seq.at(-1);if(l&&l[0]===i)l[1]+=a;else tk.seq.push([i,a]);
+  const t=(d.i.find(x=>x[0]===i)||[0,0])[1];const before=Math.floor((tk.pours[i]-a)*4),after=Math.floor(tk.pours[i]*4);if(after>before){snd(t&&after===Math.round(t*4)?1320:880,.04,'triangle',.03);if(t&&after===Math.round(t*4))buzz(15)}}
  updPour(tk)}
-function stopPour(){if(!G||!G.pouring)return;G.pouring.el.classList.remove('down');G.pouring=null;const pb=$('pourb');if(pb)pb.style.opacity=0;const st=$('stream');if(st)st.style.opacity=0;renderSlips();const tk=act();if(tk){$('ostrip').innerHTML=ostrip(tk);updPour(tk)}}
+function stopPour(pid){if(!G||!G.pouring)return;const ids=pid==null?[...G.pouring.keys()]:[pid];let any=false;
+ for(const k of ids){const p=G.pouring.get(k);if(!p)continue;any=true;p.el.classList.remove('down');p.pb&&p.pb.remove();p.st&&p.st.remove();G.pouring.delete(k)}
+ if(!G.pouring.size)G.pouring=null;if(!any)return;renderSlips();const tk=act();if(tk){$('ostrip').innerHTML=ostrip(tk);updPour(tk);const r=document.querySelector('.rtabs');if(r){const tmp=document.createElement('div');tmp.innerHTML=railHTML(tk);r.replaceWith(tmp.children[0])}}}
 
 /* ----- mix ----- */
 function mixView(tk){const d=DR[tk.drink];
- if(!tk.glass||!tk.seq.length)return `<div style="display:grid;place-content:center;height:100%;gap:14px;padding:24px;text-align:center"><h2 class="neon sttl">Pour first</h2><p class="mut" style="margin:0">Build the drink in its glass, then come back to mix.</p><button class="btn o s" data-st="pour">Go to pour</button></div>`;
+ const who=G.pair?`<div class="cap" style="text-align:center;font-size:11px;margin-top:6px">Mixing #${tk.no} · ${esc(d.n)} <span class="mut">(tap the other ticket to switch)</span></div>`:'';
+ if(!tk.glass||!tk.seq.length)return `${who}<div style="display:grid;place-content:center;height:100%;gap:14px;padding:24px;text-align:center"><h2 class="neon sttl">Pour first</h2><p class="mut" style="margin:0">Build the drink in its glass, then come back to mix.</p><button class="btn o s" data-st="pour">Go to pour</button></div>`;
  const m=G.mixMode||null,z=zone(m==='shake'?'shake':'stir');
- const seg=`<div class="seg">${['shake','stir','build'].map(k=>`<button data-mm="${k}" class="${m===k?'on':''}">${k==='build'?'BUILT':k.toUpperCase()}</button>`).join('')}</div>`;
+ const seg=`${who}<div class="seg">${['shake','stir','build'].map(k=>`<button data-mm="${k}" class="${m===k?'on':''}">${k==='build'?'BUILT':k.toUpperCase()}</button>`).join('')}</div>`;
  if(!m)return `${seg}<div style="display:grid;place-content:center;height:70%;text-align:center;gap:8px;padding:24px"><img src="${icon(d.m)}" style="width:44px;height:44px;margin:0 auto;filter:invert(.9) sepia(.4)" alt=""><h2 class="neon" style="font-size:34px">Shake, stir or built?</h2><p class="mut" style="margin:0">Check the ticket and pick how this one gets mixed.</p></div>`;
  if(m==='build')return `${seg}<div style="display:grid;place-content:center;height:70%;text-align:center;gap:14px;padding:24px"><h2 class="neon" style="font-size:34px">Built in the glass</h2><p class="mut" style="margin:0">No shaker, no spoon. It's ready for garnish.</p><button class="btn p s" data-act="built">Mark as built</button></div>`;
  const p=G.mixP||0,dg=GL[tk.glass].n.toUpperCase();
  const meter=`<div style="position:absolute;left:24px;right:24px;bottom:84px"><div style="display:flex;justify-content:space-between;font-size:11px;letter-spacing:.12em;margin-bottom:6px"><span class="cap" style="font-size:11px">${m==='stir'?'DILUTION':'CHILL'}</span><span id="mtxt">${m==='stir'?(G.turns||0)+' TURNS':Math.round(p)+'%'}</span></div><div class="meter"><div class="z" style="left:${z[0]}%;width:${z[1]-z[0]}%"></div><div class="f" id="mfill" style="width:${Math.min(100,p)}%"></div></div></div>`;
  const btn=`<div style="position:absolute;left:24px;right:24px;bottom:16px"><button class="btn p s" data-act="mixdone" ${p>0?'':'disabled'}>${m==='stir'?'Strain into '+dg:'Pour into '+dg}</button></div>`;
- if(m==='stir')return `${seg}<p class="mut" style="text-align:center;font-size:13px;margin:2px 0">Circle your finger around the glass</p><div id="stirpad" style="position:absolute;left:0;right:0;top:70px;bottom:130px;touch-action:none;display:flex;align-items:center;justify-content:center"><div style="position:absolute;width:250px;height:250px;border-radius:50%;border:2px dashed rgba(255,201,119,.55)"></div><img id="mixtool" src="${art('mixglass')}" style="height:230px;position:relative" alt=""><div id="finger" style="position:absolute;width:30px;height:30px;border-radius:50%;background:rgba(255,201,119,.35);border:2px solid var(--amber);display:none;margin:-15px 0 0 -15px"></div></div>${meter}${btn}`;
- return `${seg}<p class="mut" style="text-align:center;font-size:13px;margin:2px 0">Hold the shaker. Let go in the glowing zone</p><div id="shakepad" style="position:absolute;left:0;right:0;top:70px;bottom:130px;touch-action:none;display:flex;align-items:center;justify-content:center"><img id="mixtool" src="${art('shaker')}" style="height:240px;transition:transform .05s" alt=""></div>${meter}${btn}`}
+ if(m==='stir')return `${seg}<p class="mut" style="text-align:center;font-size:13px;margin:2px 0">Circle your finger around the glass</p><div id="stirpad" style="position:absolute;left:0;right:0;top:${G.pair?92:70}px;bottom:130px;touch-action:none;display:flex;align-items:center;justify-content:center"><div style="position:absolute;width:250px;height:250px;border-radius:50%;border:2px dashed rgba(255,201,119,.55)"></div><img id="mixtool" src="${art('mixglass')}" style="height:230px;position:relative" alt=""><div id="finger" style="position:absolute;width:30px;height:30px;border-radius:50%;background:rgba(255,201,119,.35);border:2px solid var(--amber);display:none;margin:-15px 0 0 -15px"></div></div>${meter}${btn}`;
+ return `${seg}<p class="mut" style="text-align:center;font-size:13px;margin:2px 0">Hold the shaker. Let go in the glowing zone</p><div id="shakepad" style="position:absolute;left:0;right:0;top:${G.pair?92:70}px;bottom:130px;touch-action:none;display:flex;align-items:center;justify-content:center"><img id="mixtool" src="${art('shaker')}" style="height:240px;transition:transform .05s" alt=""></div>${meter}${btn}`}
 function setMix(p){G.mixP=clamp(p,0,100);const f=$('mfill');if(f)f.style.width=G.mixP+'%';const t=$('mtxt');if(t)t.textContent=G.mixMode==='stir'?(G.turns||0)+' TURNS':Math.round(G.mixP)+'%';const b=document.querySelector('[data-act=mixdone]');if(b)b.disabled=!(G.mixP>0)}
 function shakeTick(dt){setMix((G.mixP||0)+28*dt);const t=$('mixtool');if(t)t.style.transform=`rotate(${Math.sin(G.t*40)*14}deg) translateY(${Math.sin(G.t*55)*8}px)`;if(Math.random()<.2)snd(200+Math.random()*120,.03,'square',.015)}
-function mixDone(){const tk=act();if(!tk)return;tk.mixed=G.mixMode;tk.mixP=G.mixP||0;const s=mixScore(tk,DR[tk.drink]);s>=95?chime():snd(420,.12,'triangle');G.mixMode=null;G.mixP=0;G.turns=0;openTicket(tk.id,'garnish')}
+function afterMix(tk){// in a pair, move on to the other drink if it still needs mixing
+ const other=pairTks().find(t=>t.id!==tk.id);
+ if(other&&other.glass&&other.seq.length&&!other.mixed&&DR[other.drink].m!=='build'){G.active=other.id;G.mixMode=null;G.mixP=0;G.turns=0;G.station='mix';renderStation();renderSlips();toast(`Now mix #${other.no}`);return}
+ openTicket(tk.id,'garnish')}
+function mixDone(){const tk=act();if(!tk)return;tk.mixed=G.mixMode;tk.mixP=G.mixP||0;const s=mixScore(tk,DR[tk.drink]);s>=95?chime():snd(420,.12,'triangle');G.mixMode=null;G.mixP=0;G.turns=0;afterMix(tk)}
 
 /* ----- garnish ----- */
 const CADDY=[['lime-wedges','limeWedge',23,31,51,70],['lime-wheels','limeWheel',77,27,64,82],['maraschino-cherries','cherry',133,27,54,78],['orange-peel-twists','orangePeel',195,32,50,75],['green-olives','olive',241,39,68,72],['fresh-mint','mint',302,22,71,79]];
 function garnView(tk){
  if(!tk.glass||!tk.seq.length)return `<div style="display:grid;place-content:center;height:100%;gap:14px;padding:24px;text-align:center"><h2 class="neon sttl">Pour first</h2><p class="mut" style="margin:0">There's nothing to garnish yet.</p><button class="btn o s" data-st="pour">Go to pour</button></div>`;
- const {h,w}=glassBox(tk);const ex=['saltRim','lemonWheel','orangeWheel','pineapple','beans'].filter(x=>G.drinks.some(k=>DR[k].gar.includes(x)));
+ const ex=['saltRim','lemonWheel','orangeWheel','pineapple','beans'].filter(x=>G.drinks.some(k=>DR[k].gar.includes(x)));
  const hasBit=G.drinks.some(k=>DR[k].bit);
- return `<div class="swipe" style="top:6px">︿<br>SWIPE UP TO SERVE</div>
- <div class="bigg" id="bigg" style="left:50%;top:44px;width:${w}px;height:${h}px;touch-action:none">${glassSVG(tk,{shadow:1})}</div>
- <div class="drop" id="drop" style="left:calc(50% - 60px);top:${44+h*.08}px;width:120px;height:56px"></div>
- ${hasBit?`<button id="dash" data-act="dash" style="position:absolute;right:18px;top:${70}px;display:grid;justify-items:center;gap:3px"><img src="${icon('bitters')}" style="width:40px;height:40px;filter:invert(.9) sepia(.5)" alt=""><span class="cap" style="font-size:9px">TAP TO DASH</span><span style="font-size:14px;color:var(--amber)">${tk.bit}</span></button>`:''}
- <button data-act="clear" style="position:absolute;left:18px;top:${74}px;font-size:11px;letter-spacing:.12em;color:var(--mut);height:40px">CLEAR</button>
+ return `<div class="swipe" style="top:6px">︿<br>SWIPE UP ON A GLASS TO SERVE</div>
+ ${glassesHTML(tk,{top:G.pair?70:44})}
+ ${hasBit?`<button id="dash" data-act="dash" style="position:absolute;right:14px;top:${G.pair?24:70}px;display:grid;justify-items:center;gap:3px;z-index:2"><img src="${icon('bitters')}" style="width:40px;height:40px;filter:invert(.9) sepia(.5)" alt=""><span class="cap" style="font-size:9px">TAP TO DASH${G.pair?' #'+tk.no:''}</span><span style="font-size:14px;color:var(--amber)">${tk.bit}</span></button>`:''}
+ <button data-act="clear" style="position:absolute;left:14px;top:${G.pair?30:74}px;font-size:11px;letter-spacing:.12em;color:var(--mut);height:40px;z-index:2">CLEAR${G.pair?' #'+tk.no:''}</button>
  ${ex.length?`<div class="extras" style="bottom:160px">${ex.map(x=>`<button data-gx="${x}" class="gx-src"><img src="${icon(GARN[x][1])}" alt="">${GARN[x][2]}</button>`).join('')}</div>`:''}
  <div class="caddy"><img src="${art('caddy-steel-tray')}" style="left:10px;top:40px;width:368px"><img src="${art('caddy-compartments')}" style="left:18px;top:47px;width:348px">${CADDY.map(([a,g,x,y,wd,ht])=>`<img class="gx gx-src" data-gx="${g}" src="${art('caddy-'+a)}" style="left:${x}px;top:${y}px;width:${wd}px;height:${ht}px" alt="${GARN[g][0]}">`).join('')}</div>
- <button class="btn p s" data-act="serve" style="position:absolute;right:16px;bottom:118px;width:auto;padding:0 16px;min-height:38px;font-size:12px;z-index:2">Serve</button>`}
-function addGarn(g){const tk=act();if(!tk)return;if(!tk.garn.includes(g)){tk.garn.push(g);snd(900,.06,'triangle',.04);buzz(10)}const bg=$('bigg');if(bg)bg.innerHTML=glassSVG(tk,{shadow:1});$('ostrip').innerHTML=ostrip(tk);renderSlips()}
+ <button class="btn p s" data-act="serve" style="position:absolute;right:16px;bottom:118px;width:auto;padding:0 16px;min-height:38px;font-size:12px;z-index:2">Serve${G.pair?' #'+tk.no:''}</button>`}
+function addGarn(g,id){const tk=id?G.tickets.find(t=>t.id===id):act();if(!tk)return;if(!tk.garn.includes(g)){tk.garn.push(g);snd(900,.06,'triangle',.04);buzz(10)}
+ if(G.pair&&tk.id!==G.active){G.active=tk.id;renderStation();renderSlips();return}
+ const el=$('g'+tk.id);if(el){const no=el.querySelector('.gno');el.innerHTML=glassSVG(tk,{shadow:1,k:'s'})+(no?no.outerHTML:'')}$('ostrip').innerHTML=ostrip(tk);renderSlips()}
 
 /* ---------- pointer handling ---------- */
 let drag=null,stir=null,swipe=null;
 function endHolds(){stopPour();if(G&&G.shaking){G.shaking=false}}
 document.addEventListener('pointerdown',e=>{
  if(!G||G.over||G.paused||G.sheet||cur!=='game')return;
- const b=e.target.closest('[data-pour]');if(b){e.preventDefault();startPour(b.dataset.pour,b);return}
- const gx=e.target.closest('.gx-src');if(gx){e.preventDefault();const im=gx.tagName==='IMG'?gx.src:gx.querySelector('img').src;const gh=document.createElement('img');gh.src=im;gh.className='ghost';$('app').appendChild(gh);drag={g:gx.dataset.gx,el:gh,x0:e.clientX,y0:e.clientY,moved:false};moveGhost(e);return}
+ const b=e.target.closest('[data-pour]');if(b){e.preventDefault();startPour(b.dataset.pour,b,e.pointerId);return}
+ const gx=e.target.closest('.gx-src');if(gx){e.preventDefault();const im=gx.tagName==='IMG'?gx.src:gx.querySelector('img').src;const gh=document.createElement('img');gh.src=im;gh.className='ghost';$('app').appendChild(gh);drag={g:gx.dataset.gx,el:gh,x0:e.clientX,y0:e.clientY,moved:false,pid:e.pointerId};moveGhost(e);return}
  if(e.target.closest('#shakepad')){e.preventDefault();G.shaking=true;buzz(10);return}
- const sp=e.target.closest('#stirpad');if(sp){e.preventDefault();const r=$('mixtool').getBoundingClientRect();stir={cx:r.left+r.width/2,cy:r.top+r.height/2,a:null,acc:0};const f=$('finger');if(f)f.style.display='block';stirMove(e);return}
- if(e.target.closest('#bigg')&&G.station==='garnish'){swipe={y0:e.clientY}}
+ const sp=e.target.closest('#stirpad');if(sp){e.preventDefault();const r=$('mixtool').getBoundingClientRect();stir={cx:r.left+r.width/2,cy:r.top+r.height/2,a:null,acc:G.turns?G.turns*2*Math.PI:0};const f=$('finger');if(f)f.style.display='block';stirMove(e);return}
+ const gl=e.target.closest('[data-gl]');if(gl&&G.station==='garnish'){swipe={y0:e.clientY,id:+gl.dataset.gl}}
 });
 function moveGhost(e){if(!drag)return;const a=$('app').getBoundingClientRect();drag.el.style.left=(e.clientX-a.left)+'px';drag.el.style.top=(e.clientY-a.top)+'px';if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>8)drag.moved=true}
 function stirMove(e){const dx=e.clientX-stir.cx,dy=e.clientY-stir.cy,a=Math.atan2(dy,dx);const f=$('finger'),p=$('stirpad').getBoundingClientRect();if(f){f.style.left=(e.clientX-p.left)+'px';f.style.top=(e.clientY-p.top)+'px'}
  if(Math.hypot(dx,dy)<40)return;if(stir.a!=null){let d=a-stir.a;if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;stir.acc+=Math.abs(d);const turns=Math.floor(stir.acc/(2*Math.PI));if(turns>(G.turns||0)){G.turns=turns;snd(1200,.03,'triangle',.02)}setMix(stir.acc/(2*Math.PI)*4.6);const t=$('mixtool');if(t)t.style.transform=`rotate(${Math.sin(stir.acc)*3}deg)`}stir.a=a}
-document.addEventListener('pointermove',e=>{if(drag){moveGhost(e)}else if(stir){stirMove(e)}});
+document.addEventListener('pointermove',e=>{if(drag&&e.pointerId===drag.pid){moveGhost(e)}else if(stir){stirMove(e)}});
+function glassAt(x,y){for(const el of document.querySelectorAll('[data-gl]')){const r=el.getBoundingClientRect();if(x>r.left-24&&x<r.right+24&&y>r.top-40&&y<r.bottom)return +el.dataset.gl}return null}
 document.addEventListener('pointerup',e=>{
- if(drag){const d=drag;drag=null;d.el.remove();const bg=$('bigg');if(bg){const r=bg.getBoundingClientRect();const inGlass=e.clientX>r.left-30&&e.clientX<r.right+30&&e.clientY>r.top-40&&e.clientY<r.bottom;if(inGlass||!d.moved)addGarn(d.g)}}
+ if(drag&&e.pointerId===drag.pid){const d=drag;drag=null;d.el.remove();const id=glassAt(e.clientX,e.clientY);if(id)addGarn(d.g,id);else if(!d.moved)addGarn(d.g)}
  if(stir){stir=null;const f=$('finger');if(f)f.style.display='none'}
- if(swipe){const dy=swipe.y0-e.clientY;swipe=null;if(dy>70)serve()}
+ if(swipe){const s=swipe;swipe=null;if(s.y0-e.clientY>70)serve(s.id)}
  if(G&&G.shaking){G.shaking=false;const t=$('mixtool');if(t)t.style.transform=''}
- stopPour()});
-document.addEventListener('pointercancel',()=>{if(drag){drag.el.remove();drag=null}stir=null;swipe=null;if(G)G.shaking=false;stopPour()});
+ stopPour(e.pointerId)});
+document.addEventListener('pointercancel',e=>{if(drag){drag.el.remove();drag=null}stir=null;swipe=null;if(G)G.shaking=false;stopPour(e.pointerId)});
 /* ---------- clicks ---------- */
 document.addEventListener('click',e=>{
- const t=e.target.closest('button,[data-close]');if(!t)return;
+ const t=e.target.closest('button,[data-close],[data-tgt]');if(!t)return;
  if(t.dataset.close!=null){closeModal();return}
  if(t.dataset.go){if(t.dataset.go==='bar'&&G&&!G.over)G=null;go(t.dataset.go);return}
  if(t.dataset.df){dFilter=t.dataset.df;renderDrinks();return}
@@ -719,8 +752,9 @@ document.addEventListener('click',e=>{
  }
  if(!G||G.over||G.paused||cur!=='game')return;
  if(t.dataset.cu){const c=cust(+t.dataset.cu);if(c&&c.state==='line')takeOrder(c.id);else if(c&&c.ticket&&c.state==='seat')openTicket(c.ticket);return}
- if(t.dataset.tk){const id=+t.dataset.tk;if(G.active!==id){G.mixMode=null;G.mixP=0;G.turns=0}openTicket(id);return}
+ if(t.dataset.tk){const id=+t.dataset.tk;if(G.pair&&G.pair.includes(id)&&G.station){setTarget(id);return}openTicket(id);return}
  if(t.dataset.st){if(t.dataset.st==='bar'){closeStation();return}G.station=t.dataset.st;renderStation();return}
+ if(t.dataset.tgt){setTarget(+t.dataset.tgt);return}
  const tk=act();if(!tk)return;
  if(t.dataset.glass){tk.glass=t.dataset.glass;tk.ice=false;snd(1500,.05,'triangle',.04);buzz(8);renderStation();renderSlips();return}
  if(t.dataset.rt){G.railTab=t.dataset.rt;const r=document.querySelector('.rtabs');if(r){const tmp=document.createElement('div');tmp.innerHTML=railHTML(tk);r.replaceWith(tmp.children[0]);$('rail').replaceWith(tmp.children[0])}snd(1100,.03,'triangle',.03);return}
@@ -734,6 +768,8 @@ document.addEventListener('click',e=>{
   case 'dash':tk.bit=Math.min(5,tk.bit+1);snd(1000+tk.bit*80,.05,'triangle',.04);buzz(6);renderStation();break;
   case 'clear':tk.garn=[];tk.bit=0;renderStation();renderSlips();break;
   case 'serve':serve();break;
+  case 'pair':{const o=G.tickets.find(x=>x.id!==tk.id&&!(x.glass&&x.seq.length&&x.mixed))||G.tickets.find(x=>x.id!==tk.id);if(o){G.pair=[tk.id,o.id];snd(1100,.05,'triangle',.04);toast(`#${o.no} added. Tap a glass to pour into it`);renderStation();renderSlips()}break}
+  case 'split':G.pair=null;renderStation();break;
  }
 });
 $('wform').addEventListener('submit',e=>{e.preventDefault();save.name=($('w-name').value||'').trim().slice(0,14)||'Bartender';save.bar=($('w-bar').value||'').trim().slice(0,18)||'Last Call';persist();
