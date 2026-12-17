@@ -341,18 +341,19 @@ function makeShift(mode,seed,opp){
  const night=mode==='challenge'?4:save.night,rng=rngOf(seed+'|'+mode);
  const drinks=dlist(night);
  const seats=mode==='challenge'?BASE_SEATS:seatsOwned();
- let n=mode==='challenge'?12:Math.min(26,4+Math.round(night*1.4)+Math.floor((seats-BASE_SEATS)/2));
+ let n=mode==='challenge'?12:Math.min(28,8+Math.round(night*1.5)+Math.floor((seats-BASE_SEATS)/2));
  const fresh=mode==='career'?drinks.filter(k=>DR[k].night===night):[];
  const sched=[];const used=new Set();
- const span=DAY_LEN-70;
+ const gap=mode==='challenge'?16:Math.max(11,21-night*.7);
  for(let i=0;i<n;i++){let nm;do{nm=NAMES[Math.floor(rng()*NAMES.length)]}while(used.has(nm));used.add(nm);
   const drink=i<fresh.length&&i<3?fresh[i]:drinks[Math.floor(rng()*drinks.length)];
-  sched.push({at:i===0?2:4+i*span/n+rng()*span/n*.6,name:nm,drink,sp:Math.floor(rng()*3),hue:Math.floor(rng()*360),reg:null})}
+  sched.push({at:i<3?1+i*2.2:6+(i-3)*gap+(rng()-.5)*gap*.5,name:nm,drink,sp:Math.floor(rng()*3),hue:Math.floor(rng()*360),reg:null})}
  if(mode==='career'){const met=REGS.filter(r=>save.regs[r.id]&&DR[r.d].night<=night);
   met.forEach(r=>{if(rng()<.5){const i=1+Math.floor(rng()*(sched.length-1));const s=sched[i];if(s.reg)return;Object.assign(s,{name:r.n,drink:r.d,reg:r.id,sp:r.sp,hue:0});
    if(r.id==='june'){used.add('Kit');sched.splice(i+1,0,{at:s.at+3,name:'June\'s friend',drink:drinks[Math.floor(rng()*drinks.length)],sp:(r.sp+1)%3,hue:Math.floor(rng()*360),reg:null})}}})}
  sched.sort((a,b)=>a.at-b.at);
- return {mode,seed,opp,night,drinks,glasses:glassesFor(night),ings:ingsFor(drinks),sched,next:0,t:0,custs:[],tickets:[],active:null,station:null,
+ const dayLen=Math.max(150,sched.at(-1).at+70);
+ return {dayLen,mode,seed,opp,night,drinks,glasses:glassesFor(night),ings:ingsFor(drinks),sched,next:0,t:0,custs:[],tickets:[],active:null,station:null,
   score:0,tips:0,served:0,walk:0,avgs:[],perfect:{},great:{},paused:false,over:false,sheet:false,uid:1,ticketNo:10,lastCall:false,total:sched.length,newRegs:[],lineDirty:true,pair:null,afterServe:null,pouring:null};
 }
 const cust=id=>G.custs.find(c=>c.id===id);
@@ -374,7 +375,7 @@ function startShift(mode,seed,opp){
  toast(mode==='challenge'?`Challenge ${seed}. Same guests for both of you. Go!`:`Doors open. Night ${G.night}`);
 }
 let gScale=1;
-function fitGame(){const b=$('lounge');if(!b||!G)return;const w=b.clientWidth,h=b.clientHeight-150;const s=Math.min(w/390,(h)/600);gScale=s;const lw=$('lw');lw.style.transform=`scale(${s})`;lw.style.left=((w-390*s)/2)+'px';lw.style.top=Math.max(44,(h-600*s)/2+30)+'px'}
+function fitGame(){const b=$('lounge');if(!b||!G)return;const w=b.clientWidth,h=b.clientHeight-210;const s=Math.min(w/390,(h)/600);gScale=s;const lw=$('lw');lw.style.transform=`scale(${s})`;lw.style.left=((w-390*s)/2)+'px';lw.style.top=Math.max(44,(h-600*s)/2+30)+'px'}
 addEventListener('resize',()=>{fitGame();if(cur==='bar'&&$('bar-lw'))fitLounge($('bar-win'),$('bar-lw'),'cover')});
 
 /* ---------- customers ---------- */
@@ -445,13 +446,13 @@ function step(dt){
  if(G.lineDirty)layoutLine();
  if(G.pouring)pourTick(dt);
  if(G.shaking)shakeTick(dt);
- if(!G.lastCall&&G.t>DAY_LEN-30){G.lastCall=true;toast('Last call! 30 minutes to close');snd(740,.2,'triangle');setTimeout(()=>snd(740,.3,'triangle'),220)}
+ if(!G.lastCall&&G.t>G.dayLen-30){G.lastCall=true;toast('Last call! 30 minutes to close');snd(740,.2,'triangle');setTimeout(()=>snd(740,.3,'triangle'),220)}
  frameUI();
  if(G.next>=G.sched.length&&!G.custs.some(c=>c.state!=='gone'))endShift();
 }
 function frameUI(){
- const m=18*60+Math.min(G.t,DAY_LEN)/DAY_LEN*360,hh=Math.floor(m/60)%24,mm=Math.floor(m%60/5)*5;
- const ck=$('g-clock');ck.textContent=G.t>DAY_LEN?'CLOSING':((hh%12)||12)+':'+String(mm).padStart(2,'0')+(hh<24&&hh>=12?' PM':' AM');ck.classList.toggle('late',G.t>DAY_LEN-30);
+ const m=18*60+Math.min(G.t,G.dayLen)/G.dayLen*360,hh=Math.floor(m/60)%24,mm=Math.floor(m%60/5)*5;
+ const ck=$('g-clock');ck.textContent=G.t>G.dayLen?'CLOSING':((hh%12)||12)+':'+String(mm).padStart(2,'0')+(hh<24&&hh>=12?' PM':' AM');ck.classList.toggle('late',G.t>G.dayLen-30);
  $('g-night').innerHTML=G.mode==='challenge'?`<b>${G.seed}</b>`:`NIGHT <b>${G.night}</b>`;
  $('g-score').innerHTML=`<b>${G.score.toLocaleString()}</b>`;
  const tj=$('g-tips');if(tj)tj.textContent=money(G.tips);
@@ -592,8 +593,8 @@ function setTarget(id){if(G.active===id)return;endHolds();G.active=id;G.mixMode=
 function okIcons(tk){const d=DR[tk.drink];const ok=[tk.glass===d.g,!!tk.mixed||d.m==='build'];
  return [[d.m],[GL[d.g].ic],...d.gar.map(x=>[GARN[x][1]])].map(([a],k)=>`<img src="${icon(a)}" alt="" class="${(k===0&&ok[1])||(k===1&&ok[0])||(k>1&&tk.garn.includes(d.gar[k-2]))?'on':''}">`).join('')}
 function ostrip(tk){const d=DR[tk.drink],c=cust(tk.cust);
- if(G.pair){return pairTks().map(t=>{const dd=DR[t.drink],on=t.id===G.active;return `<button class="half ${on?'on':''}" data-tgt="${t.id}"><img class="d" src="${drinkArt(t.drink)}" alt=""><div><div style="font-size:7.5px;opacity:.6">#${t.no}${on?' · WORKING':''}</div><h5>${esc(dd.n)}</h5><div class="r">${dd.i.map(([i,a])=>`${oz(a)} ${ING[i].n.toLowerCase()}`).join(' · ')}${dd.bit?` · ${dd.bit} dash`:''}</div></div></button>`}).join('')}
- return `<img class="d" src="${drinkArt(tk.drink)}" alt=""><div><div style="font-size:8px;opacity:.6">ORDER #${tk.no}${c&&c.reg?' · '+esc(c.name.toUpperCase()):''}</div><h5>${esc(d.n)}</h5><div class="r">${d.i.map(([i,a])=>`${oz(a)} ${ING[i].n.toLowerCase()}`).join(' · ')}${d.bit?` · ${d.bit} dash bitters`:''}</div></div><div class="ic">${okIcons(tk)}</div>`}
+ if(G.pair){return pairTks().map(t=>{const dd=DR[t.drink],on=t.id===G.active;return `<button class="half ${on?'on':''}" data-tgt="${t.id}"><img class="d" src="${drinkArt(t.drink)}" alt=""><div><div style="font-size:9px;opacity:.6">#${t.no}${on?' · WORKING':''}</div><h5>${esc(dd.n)}</h5><div class="r">${dd.i.map(([i,a])=>`${oz(a)} ${ING[i].n.toLowerCase()}`).join(' · ')}${dd.bit?` · ${dd.bit} dash`:''}</div></div></button>`}).join('')}
+ return `<img class="d" src="${drinkArt(tk.drink)}" alt=""><div><div style="font-size:10px;opacity:.6">ORDER #${tk.no}${c&&c.reg?' · '+esc(c.name.toUpperCase()):''}</div><h5>${esc(d.n)}</h5><div class="r">${d.i.map(([i,a])=>`${oz(a)} ${ING[i].n.toLowerCase()}`).join(' · ')}${d.bit?` · ${d.bit} dash bitters`:''}</div></div><div class="ic">${okIcons(tk)}</div>`}
 function renderStation(){cleanPair();const tk=act();if(!tk){closeStation();return}
  $('ostrip').innerHTML=ostrip(tk);$('ostrip').classList.toggle('two',!!G.pair);
  $('stabs').innerHTML=[['bar','BAR'],['pour','POUR'],['mix','MIX'],['garnish','GARNISH']].map(([k,l])=>`<button data-st="${k}" class="${G.station===k?'on':''}">${l}${k==='bar'?'<span class="bd" id="tab-bd" style="display:none"></span>':''}</button>`).join('');
