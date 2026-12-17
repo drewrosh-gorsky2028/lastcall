@@ -327,11 +327,14 @@ img{display:block;-webkit-user-drag:none;user-select:none}
 .ctrls{position:absolute;left:0;right:0;display:flex;gap:6px;justify-content:center;padding:0 10px}
 .ctrls button{height:36px;padding:0 13px;border-radius:18px;border:1px solid var(--line);background:var(--panel);font-size:12px;letter-spacing:.08em}
 .ctrls button.on{border-color:var(--teal);color:var(--teal2);background:rgba(63,166,168,.15)}
-.rail{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;overflow-x:auto;padding:12px 12px 8px;background:linear-gradient(#3A2416,#24160D);border-top:3px solid #6B4426;scrollbar-width:none;touch-action:pan-x}
-.rail::-webkit-scrollbar{display:none}
-.bt{flex:none;width:56px;display:grid;justify-items:center;gap:4px;touch-action:none}
-.bt img,.bt svg{height:86px;width:auto;transition:transform .15s}
-.bt span{font-size:9px;letter-spacing:.08em;text-transform:uppercase;text-align:center;line-height:1.1;color:rgba(243,230,208,.85);min-height:20px}
+.rail{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:4px;padding:10px 6px 6px;background:linear-gradient(#3A2416,#24160D);border-top:3px solid #6B4426}
+.rtabs{position:absolute;left:0;right:0;bottom:122px;display:flex;gap:6px;justify-content:center;padding:0 8px 8px}
+.rtabs button{position:relative;height:30px;padding:0 10px;border-radius:15px;border:1px solid var(--line);background:var(--panel);font-size:10.5px;letter-spacing:.1em}
+.rtabs button.on{background:#9A6634;border-color:var(--amber);color:#FFE2B5}
+.rtabs button i{position:absolute;right:-2px;top:-3px;width:9px;height:9px;border-radius:50%;background:var(--amber);box-shadow:0 0 6px var(--glow)}
+.bt{flex:0 1 46px;display:grid;justify-items:center;gap:3px;touch-action:none}
+.bt img,.bt svg{height:78px;width:auto;max-width:100%;transition:transform .15s}
+.bt span{font-size:8px;letter-spacing:.06em;text-transform:uppercase;text-align:center;line-height:1.1;color:rgba(243,230,208,.85);min-height:18px}
 .bt.down img,.bt.down svg{transform:translateY(-6px) scale(1.05);filter:drop-shadow(0 0 8px rgba(244,162,76,.7))}
 .pourb{position:absolute;z-index:3;pointer-events:none;transform-origin:50% 20%;transition:opacity .15s}
 .stream{position:absolute;width:5px;border-radius:3px;pointer-events:none}

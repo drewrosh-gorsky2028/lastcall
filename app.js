@@ -24,6 +24,7 @@ const ING={
  elder:{n:'Elderflower',c:'#F1EBC4',k:'l',b:['#D8D2A4','#6A7040','#A4A874','#F6F2DA']}};
 const RAILORDER=['vodka','gin','rum','whiskey','tequila','triple','syrup','lime','soda','tonic','cola','lemon','ginger','dryv','olivej','kahlua','cream','espresso','cran','campari','sweetv','grapef','amaretto','pine','coco','champ','oj','aperol','elder'];
 
+const RAILGROUPS=[['rail','SPEED RAIL',['vodka','gin','rum','whiskey','tequila','triple','syrup','lime']],['mix','MIXERS',['soda','tonic','cola','ginger','grapef','oj','champ']],['juice','JUICES',['lemon','cran','pine','coco','cream','espresso','olivej']],['liq','LIQUEURS',['dryv','sweetv','kahlua','campari','aperol','amaretto','elder']]];
 /* ---------- garnishes ---------- */
 const GARN={limeWedge:['Lime wedge','lime-wedge','WEDGE'],limeWheel:['Lime wheel','lime-wheel','WHEEL'],lemonWheel:['Lemon wheel','lemon-wheel','LEMON'],orangePeel:['Orange peel','orange-peel','PEEL'],
  orangeWheel:['Orange wheel','orange-wheel','ORANGE'],cherry:['Cherry','cherry','CHERRY'],olive:['Olive','olive','OLIVE'],mint:['Mint','mint','MINT'],saltRim:['Salt rim','salt-rim','SALT'],
@@ -598,11 +599,17 @@ function pourView(tk){
   return `<h2 class="neon sttl">Pick a glass</h2><div class="ggrid">${GLORDER.map(g=>{const lock=!G.glasses.includes(g);return `<button class="gcard panel ${lock?'lock':''}" ${lock?'':`data-glass="${g}"`}><img src="${art('glass-'+GL[g].art)}" style="height:${Math.round(GL[g].h/max*92)}px" alt=""><span>${lock?lockSVG+' NIGHT '+GL[g].night:GL[g].n.toUpperCase()}</span></button>`}).join('')}</div>
   <p class="mut" style="text-align:center;font-size:13px;margin:14px 24px">Check the ticket: this one goes in a <b style="font-weight:400;color:var(--amber)">${GL[DR[tk.drink].g].n.toLowerCase()}</b> glass.</p>`}
  const {h,w}=glassBox(tk);
- return `<div class="bigg" id="bigg" style="left:36%;bottom:196px;width:${w}px;height:${h}px">${glassSVG(tk,{guide:up('book'),shadow:1})}</div>
+ return `<div class="bigg" id="bigg" style="left:36%;bottom:222px;width:${w}px;height:${h}px">${glassSVG(tk,{guide:up('book'),shadow:1})}</div>
  <div id="pourb" class="pourb" style="opacity:0"></div><div id="stream" class="stream" style="opacity:0"></div>
  <div class="dial" id="dial"></div><div class="pours" id="pours"></div>
- <div class="ctrls" style="bottom:150px"><button data-act="ice" class="${tk.ice?'on':''}">${tk.ice?'ICE IN':'ADD ICE'}</button><button data-act="dump">DUMP</button><button data-act="reglass">CHANGE GLASS</button></div>
- <div class="rail" id="rail">${G.ings.map(i=>`<div class="bt" data-pour="${i}">${bottleHTML(i)}<span>${ING[i].n}</span></div>`).join('')}</div>`}
+ <div class="ctrls" style="bottom:176px"><button data-act="ice" class="${tk.ice?'on':''}">${tk.ice?'ICE IN':'ADD ICE'}</button><button data-act="dump">DUMP</button><button data-act="reglass">CHANGE GLASS</button></div>
+ ${railHTML(tk)}`}
+function railHTML(tk){const d=DR[tk.drink];const groups=RAILGROUPS.map(([k,l,a])=>[k,l,a.filter(i=>G.ings.includes(i))]).filter(g=>g[2].length);
+ if(!groups.some(g=>g[0]===G.railTab))G.railTab=groups[0][0];
+ const need=k=>{const g=groups.find(x=>x[0]===k);return g[2].some(i=>{const t=d.i.find(x=>x[0]===i);return t&&(tk.pours[i]||0)<t[1]-.12})};
+ const cur=groups.find(g=>g[0]===G.railTab);
+ return `<div class="rtabs">${groups.map(([k,l])=>`<button data-rt="${k}" class="${k===G.railTab?'on':''}">${l}${need(k)?'<i></i>':''}</button>`).join('')}</div>
+ <div class="rail" id="rail">${cur[2].map(i=>`<div class="bt" data-pour="${i}">${bottleHTML(i)}<span>${ING[i].n}</span></div>`).join('')}</div>`}
 function updPour(tk){
  const bg=$('bigg');if(bg)bg.innerHTML=glassSVG(tk,{guide:up('book'),shadow:1});
  const d=DR[tk.drink];const cur=G.pouring?G.pouring.i:(tk.seq.length?tk.seq.at(-1)[0]:null);
@@ -716,6 +723,7 @@ document.addEventListener('click',e=>{
  if(t.dataset.st){if(t.dataset.st==='bar'){closeStation();return}G.station=t.dataset.st;renderStation();return}
  const tk=act();if(!tk)return;
  if(t.dataset.glass){tk.glass=t.dataset.glass;tk.ice=false;snd(1500,.05,'triangle',.04);buzz(8);renderStation();renderSlips();return}
+ if(t.dataset.rt){G.railTab=t.dataset.rt;const r=document.querySelector('.rtabs');if(r){const tmp=document.createElement('div');tmp.innerHTML=railHTML(tk);r.replaceWith(tmp.children[0]);$('rail').replaceWith(tmp.children[0])}snd(1100,.03,'triangle',.03);return}
  if(t.dataset.mm){G.mixMode=t.dataset.mm;G.mixP=0;G.turns=0;renderStation();return}
  switch(t.dataset.act){
   case 'ice':tk.ice=!tk.ice;snd(1200,.06,'triangle',.04);renderStation();break;
