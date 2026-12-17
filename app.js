@@ -234,10 +234,14 @@ function newGameCheck(){
  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">${[`Night ${save.night}`,`${money0(save.bank)} tips`,`${dlist(save.night).length} drinks`,`${dec} decor`,`${met} regulars`].map(s=>`<span class="pill" style="background:rgba(240,128,120,.12);border:1px solid rgba(240,128,120,.5);color:#FFBFB8">${s}</span>`).join('')}</div>
  <div style="display:grid;gap:10px;width:100%;margin-top:6px"><button class="btn p" data-close>Keep my bar</button><button class="btn o" id="b-wipe" style="border-color:rgba(240,128,120,.8);color:#F08078">Start over</button></div></div>`);
 }
-function wipe(){const keep={name:save.name,bar:save.bar,sound:save.sound,music:save.music,vib:save.vib,seenHow:save.seenHow};save=Object.assign(fresh(),keep);persist();closeModal();renderHome();toast('Fresh start. Night 1 awaits.')}
+function wipe(){const keep={name:save.name,bar:save.bar,sound:save.sound,music:save.music,vib:save.vib,seenHow:save.seenHow};save=Object.assign(fresh(),keep);persist();closeModal();welcomeMode='new';go('welcome')}
 
 /* ---------- welcome ---------- */
-function renderWelcome(){$('w-name').value=save.name||'';$('w-bar').value=save.bar&&save.bar!=='Last Call'?save.bar:''}
+let welcomeMode='first';
+function renderWelcome(){$('w-name').value=save.name||'';$('w-bar').value=welcomeMode==='new'?'':(save.bar&&save.bar!=='Last Call'?save.bar:'');
+ const t=document.querySelector('#welcome .cap');if(t)t.textContent=welcomeMode==='new'?'Fresh start · name your new bar':'Welcome behind the bar';
+ const sb=document.querySelector('#wform button[type=submit]');if(sb)sb.textContent=welcomeMode==='new'?'Open night 1':'Open the bar';
+ const nt=document.querySelector('#wform p');if(nt)nt.style.display=save.seenHow?'none':''}
 
 /* ---------- how to play ---------- */
 const HOW=[
@@ -292,7 +296,7 @@ function fitLounge(box,inner,mode){const w=box.clientWidth,h=box.clientHeight;co
 function renderBar(){
  $('bar-bank').innerHTML=`<b>${money0(save.bank)}</b>&nbsp;TIPS`;
  $('bar-rank').textContent=`NIGHT ${save.night}  ·  ${RANKS[rankOf(save.xp)][1].toUpperCase()}`;
- $('bar-win').innerHTML=`<div class="lw" id="bar-lw">${loungeHTML({pins:1})}</div><div class="fade"></div><div class="neon nm">${esc(save.bar||'Last Call')}</div>`;
+ $('bar-win').innerHTML=`<div class="lw" id="bar-lw">${loungeHTML({pins:1})}</div><div class="fade"></div><button class="neon nm" id="b-rename" aria-label="Rename your bar">${esc(save.bar||'Last Call')}<svg width="14" height="14" viewBox="0 0 14 14" style="margin-left:8px;vertical-align:middle"><path d="M2 12l1-3 6.5-6.5 2 2L5 11z" fill="none" stroke="#FFC977" stroke-width="1.4" stroke-linejoin="round"/></svg></button>`;
  requestAnimationFrame(()=>{const b=$('bar-win');if(b)fitLounge(b,$('bar-lw'),'cover')});
  const upN=UPS.reduce((s,u)=>s+(save.up[u.id]||0),0),upMax=UPS.reduce((s,u)=>s+u.c.length,0);
  $('bar-stats').innerHTML=[[`${seatsOwned()} / ${MAXSEATS}`,'SEATS'],[`${upN} / ${upMax}`,'UPGRADES'],[`${Object.keys(save.decor).length} / ${DECOR.length}`,'DECOR']].map(([v,l])=>`<div class="panel"><b>${v}</b><small>${l}</small></div>`).join('');
@@ -300,6 +304,8 @@ function renderBar(){
  $('bar-regs').innerHTML=`<div class="faces">${(met.length?met:REGS.slice(0,3)).slice(0,3).map(r=>portrait(r,!!save.regs[r.id])).join('')}</div><div style="flex:1;margin-left:12px"><div style="font-size:13px;letter-spacing:.1em">${met.length} REGULAR${met.length===1?'':'S'}</div><div style="font-size:10px;letter-spacing:.12em;color:var(--amber)">${REGS.length-met.length} MORE TO MEET</div></div><svg width="14" height="14" viewBox="0 0 14 14"><path d="M5 3l4 4-4 4" fill="none" stroke="#FFC977" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
+function renameBar(){modal(`<form class="card" id="rnform"><h2 class="neon" style="font-size:38px">Rename your bar</h2><div class="field" style="width:100%;text-align:left"><label for="rn-bar">BAR NAME</label><input id="rn-bar" maxlength="18" autocomplete="off" value="${esc(save.bar||'')}" placeholder="Last Call"></div><div style="display:grid;gap:10px;width:100%"><button class="btn p" type="submit">Save</button><button class="btn o s" type="button" data-close>Cancel</button></div></form>`);
+ const i=$('rn-bar');i.focus();i.select();$('rnform').onsubmit=e=>{e.preventDefault();save.bar=(i.value||'').trim().slice(0,18)||'Last Call';persist();closeModal();renderBar();toast('Your bar is now '+save.bar)}}
 /* ---------- shop ---------- */
 let shopTab='decor';
 function renderShop(){
@@ -735,6 +741,7 @@ document.addEventListener('click',e=>{
   case 'b-cont':save.started?startShift('career',newSeed()):startCareer();return;
   case 'b-new':newGameCheck();return;
   case 'b-wipe':wipe();return;
+  case 'b-rename':renameBar();return;
   case 'hw-next':howI<HOW.length-1?renderHow(howI+1):howDone();return;
   case 'hw-back':renderHow(howI-1);return;
   case 'hw-skip':howDone();return;
@@ -774,6 +781,7 @@ document.addEventListener('click',e=>{
  }
 });
 $('wform').addEventListener('submit',e=>{e.preventDefault();save.name=($('w-name').value||'').trim().slice(0,14)||'Bartender';save.bar=($('w-bar').value||'').trim().slice(0,18)||'Last Call';persist();
+ if(save.seenHow&&welcomeMode==='new'){welcomeMode='first';startShift('career',newSeed());return}welcomeMode='first';
  howNext=()=>startShift('career',newSeed());go('howto')});
 $('c-code').addEventListener('input',updOpp);
 document.addEventListener('contextmenu',e=>{if(cur==='game')e.preventDefault()});
